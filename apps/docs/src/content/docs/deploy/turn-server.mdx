@@ -377,7 +377,7 @@ Port 443 has to be free on the address coturn binds:
 - The coturn image grants `turnserver` the capability to bind ports below 1024
   as `nobody`. Do not run the container with `--cap-drop=ALL` or
   `no-new-privileges`, or the bind to 443 fails.
-- With the bundled flags coturn opens only the TLS port you set, plus 3478.
+- With the bundled flags coturn opens only the TLS port you set, plus `TURN_PORT` (3478 by default).
   It does not open a second TLS port next to it, so 444 does not need to be
   free or reachable.
 - Open **TCP 443** inbound in the host and cloud firewalls, and point the DNS

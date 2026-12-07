@@ -1425,12 +1425,14 @@ services:
           fi
           set -- "$$@" --cert=/etc/coturn/tls/cert.pem --pkey=/etc/coturn/tls/privkey.pem
         else
-          echo "coturn: no readable certificate at /etc/coturn/tls — TURNS (${TURN_TLS_PORT:-5349}) is disabled; only 3478 will listen." >&2
+          echo "coturn: no readable certificate at /etc/coturn/tls — TURNS (${TURN_TLS_PORT:-5349}) is disabled; only ${TURN_PORT:-3478} will listen." >&2
           echo 'Set TURN_TLS_DIR to a directory holding cert.pem + privkey.pem readable by uid 65534 (nobody). See /deploy/turn-server/.' >&2
         fi
         exec turnserver -c /tmp/turn-secret.conf "$$@"
       - turnserver
-      - --listening-port=3478
+      # Follows TURN_PORT, the port the API advertises in `turn:` URLs and
+      # preflights at startup; a fixed 3478 left any other TURN_PORT dead.
+      - --listening-port=${TURN_PORT:-3478}
       # Follows TURN_TLS_PORT, the port the API advertises in `turns:` URLs.
       # 443 is the value for clients on networks that allow only 80/443
       # (#11838); it needs this host's 443 free (no web server on the same IP).

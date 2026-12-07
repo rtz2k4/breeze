@@ -60,6 +60,16 @@ describe.each(COMPOSE_FILES)('coturn TLS wiring (%s)', (composeFile) => {
     expect(block).toContain('TURNS (${TURN_TLS_PORT:-5349}) is disabled');
   });
 
+  it('listens for plain TURN on the port the API advertises (TURN_PORT), defaulting to 3478', () => {
+    // The API advertises `turn:${TURN_HOST}:${TURN_PORT}` and preflights that
+    // port. A hardcoded 3478 meant any other TURN_PORT advertised (and probed)
+    // a port nothing listened on.
+    expect(block).toContain('--listening-port=${TURN_PORT:-3478}');
+    expect(block).not.toContain('--listening-port=3478');
+    expect(block).toContain('only ${TURN_PORT:-3478} will listen');
+    expect(block).not.toContain('only 3478 will listen');
+  });
+
   it('bind-mounts TURN_TLS_DIR read-only at /etc/coturn/tls', () => {
     expect(block).toMatch(/\$\{TURN_TLS_DIR:-[^}]+\}:\/etc\/coturn\/tls:ro/);
   });
@@ -94,7 +104,11 @@ describe('TURN TLS documentation', () => {
  * inside a script whose $0 is `turnserver`) and the readability branch are
  * executed, not just pattern-matched.
  */
-function runGate(certState: 'none' | 'readable' | 'unreadable' | 'expired', tlsPort?: string): {
+function runGate(
+  certState: 'none' | 'readable' | 'unreadable' | 'expired',
+  tlsPort?: string,
+  turnPort?: string,
+): {
   args: string[];
   stderr: string;
 } {
@@ -139,9 +153,15 @@ function runGate(certState: 'none' | 'readable' | 'unreadable' | 'expired', tlsP
 
   const script = `${gate.replace(/\/etc\/coturn\/tls/g, tlsDir)}\nexec turnserver "$@"\n`;
   const run = spawnSync('/bin/sh', ['-ec', script, 'turnserver', '--listening-port=3478'], {
-    // Compose interpolates `${TURN_TLS_PORT:-5349}` before the container starts;
-    // /bin/sh expanding it here from the same variable is the equivalent.
-    env: { ...process.env, TURN_TLS_PORT: tlsPort ?? '', PATH: `${binDir}:${process.env.PATH ?? ''}` },
+    // Compose interpolates `${TURN_TLS_PORT:-5349}` and `${TURN_PORT:-3478}`
+    // before the container starts; /bin/sh expanding them here from the same
+    // variables is the equivalent.
+    env: {
+      ...process.env,
+      TURN_TLS_PORT: tlsPort ?? '',
+      TURN_PORT: turnPort ?? '',
+      PATH: `${binDir}:${process.env.PATH ?? ''}`,
+    },
     encoding: 'utf8',
   });
   expect(run.status, `gate script failed: ${run.stderr}`).toBe(0);
@@ -180,6 +200,11 @@ describe('coturn TLS gate — executed, not just pattern-matched', () => {
     expect(stderr).toContain('TURNS will listen on 443');
     const none = runGate('none', '443');
     expect(none.stderr).toMatch(/TURNS \(443\) is disabled/);
+  });
+
+  it('names the configured TURN_PORT as the only listener when TLS is off', () => {
+    expect(runGate('none').stderr).toContain('only 3478 will listen');
+    expect(runGate('none', undefined, '3479').stderr).toContain('only 3479 will listen');
   });
 
   it('still enables TLS on an expired/unparseable certificate but says so loudly', () => {
